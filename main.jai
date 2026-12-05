@@ -18,7 +18,7 @@ Img_Info :: struct {
 Pixel :: struct {
     x: s32;
     y: s32;
-    color: Color;
+    color: Precise_Color;
 }
 
 Precise_Color :: struct {
@@ -48,7 +48,7 @@ main :: () {
     for y: 0..height - 1 {
         for x: 0..width - 1 {
             // print("% % \n", x, y);
-            pixel := data_to_pixel(data, x, y, img_info);
+            pixel := data_to_pixel(prec_data.data, x, y, img_info);
             newpixel := quantize(pixel, 12);
             update_pixel(prec_data.data, newpixel, img_info);
             error: Precise_Color = .{ // Idk it is for formatter so it doesn;t clamp them into  a big line
@@ -120,7 +120,7 @@ spread_errors :: (data: *float64, pixel: Pixel, error: Precise_Color, img_info: 
 
 }
 
-data_to_pixel :: (data: *u8, x: s32, y: s32, img_info: Img_Info) -> Pixel {
+data_to_pixel :: (data: *float64, x: s32, y: s32, img_info: Img_Info) -> Pixel {
     if x < img_info.width && y < img_info.height && x >= 0 && y >= 0 {
         i: int = (y * img_info.width + x) * img_info.channelCount;
         r := data[i];
@@ -137,7 +137,8 @@ quantize :: (pixel: Pixel, level: u8) -> Pixel {
     if (level - 1 == 0) {
         return pixel;
     }
-    quant_interval := 255 / (level - 1);
+    quant_interval := 255.0 / cast(float64) (level - 1);
+
     r := round(cast(float64) pixel.color.r / quant_interval) * quant_interval;
     g := round(cast(float64) pixel.color.g / quant_interval) * quant_interval;
     b := round(cast(float64) pixel.color.b / quant_interval) * quant_interval;
