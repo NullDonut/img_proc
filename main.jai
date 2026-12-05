@@ -21,6 +21,12 @@ Pixel :: struct {
     color: Color;
 }
 
+Precise_Color :: struct {
+    r: float64;
+    g: float64;
+    b: float64;
+}
+
 
 main :: () {
     FILENAME :: "test.jpg";
@@ -33,20 +39,41 @@ main :: () {
     defer stbi_image_free(data);
     img_info: Img_Info = .{ width, height, channelNo };
 
+
+    prec_data := New(float64);
+    defer free(prec_data);
+    make_data_precise(data, prec_data, img_info);
+
     print("Width: %\nHeight: %\nChannel: %\n", width, height, channelNo);
     for y: 0..height - 1 {
         for x: 0..width - 1 {
             pixel := data_to_pixel(data, x, y, img_info);
-            update_pixel(data, pixel, img_info);
             newpixel := quantize(pixel, 12);
-            error: Color = .{ pixel.color.r - newpixel.color.g, pixel.color.g - newpixel.color.g, pixel.color.b - newpixel.color.b };
-            spread_errors(data, newpixel, error, img_info);
+            update_pixel(data, newpixel, img_info);
+            error: Precise_Color = .{ // Idk it is for formatter so it doesn;t clamp them into  a big line
+                pixel.color.r - newpixel.color.r,
+                pixel.color.g - newpixel.color.g,
+                pixel.color.b - newpixel.color.b };
+            spread_errors(prec_data, newpixel, error, img_info);
+            prec_to_data(data, prec_data, img_info);
         }
     }
 
     success := stbi_write_png("/storage/emulated/0/Music/output.png", width, height, channelNo, data, width * channelNo);
-    if success != 0 {
+    if success == 0 {
         print("Error occured in writing the file. % \n", success);
+    }
+}
+
+make_data_precise :: (data: *u8, prec_data: *float64, img_info: Img_Info) {
+    for 0..img_info.width * img_info.height * 3 - 1 {
+        prec_data[it] = cast(float64) data[it];
+    }
+}
+
+prec_to_data :: (data: *u8, prec_data: *float64, img_info: Img_Info) {
+    for 0..img_info.width * img_info.height * 3 - 1 {
+        data[it] = cast(u8) prec_data[it];
     }
 }
 
@@ -57,7 +84,7 @@ update_pixel :: (data: *u8, pixel: Pixel, img_info: Img_Info) {
     data[i + 2] = pixel.color.b;
 }
 
-spread_errors :: (data: *u8, pixel: Pixel, error: Color, img_info: Img_Info) {
+spread_errors :: (data: *float64, pixel: Pixel, error: Precise_Color, img_info: Img_Info) {
     // Right
     if pixel.x < img_info.width - 1 {
         i: int = (pixel.y * img_info.width + pixel.x + 1) * img_info.channelCount;
