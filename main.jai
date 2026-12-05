@@ -3,13 +3,24 @@
 #import "Extensions/Linear";
 #import "stb_image_write";
 
-Pixel :: struct {
-    x: s32;
-    y: s32;
+Color :: struct {
     r: u8;
     g: u8;
     b: u8;
 }
+
+Img_Info :: struct {
+    width: s32;
+    height: s32;
+    channelCount: s32;
+}
+
+Pixel :: struct {
+    x: s32;
+    y: s32;
+    color: Color;
+}
+
 
 main :: () {
     FILENAME :: "test.jpg";
@@ -20,32 +31,67 @@ main :: () {
         return;
     }
     defer stbi_image_free(data);
-
+    img_info: Img_Info = .{ width, height, channelNo };
 
     print("Width: %\nHeight: %\nChannel: %\n", width, height, channelNo);
     for y: 0..height - 1 {
         for x: 0..width - 1 {
-            pixel := get_pixel_info(data, x, y, channelNo, width, height);
-            pixel = quantize(pixel, 12);
-            i: int = (y * width + x) * channelNo;
-            data[i] = pixel.r;
-            data[i + 1] = pixel.g;
-            data[i + 2] = pixel.b;
+            pixel := data_to_pixel(data, x, y, img_info);
+            update_pixel(data, pixel, img_info);
+            newpixel := quantize(pixel, 12);
+            error: Color = .{ pixel.color.r - newpixel.color.g, pixel.color.g - newpixel.color.g, pixel.color.b - newpixel.color.b };
+            spread_errors(data, newpixel, error, img_info);
         }
     }
 
     success := stbi_write_png("/storage/emulated/0/Music/output.png", width, height, channelNo, data, width * channelNo);
+    if success != 0 {
+        print("Error occured in writing the file. % \n", success);
+    }
 }
 
-get_pixel_info :: (data: *u8, x: s32, y: s32, channelNo: s32, width: s32, height: s32) -> Pixel {
-    if x < width && y < height && x >= 0 && y >= 0 {
-        i: int = (y * width + x) * channelNo;
+update_pixel :: (data: *u8, pixel: Pixel, img_info: Img_Info) {
+    i: int = (pixel.y * img_info.width + pixel.x) * img_info.channelCount;
+    data[i] = pixel.color.r;
+    data[i + 1] = pixel.color.g;
+    data[i + 2] = pixel.color.b;
+}
+
+spread_errors :: (data: *u8, pixel: Pixel, error: Color, img_info: Img_Info) {
+    // Right
+    if pixel.x < img_info.width - 1 {
+        i: int = (pixel.y * img_info.width + pixel.x + 1) * img_info.channelCount;
+        data[i] += error.r * (7 / 16);
+        data[i + 1] += error.g * (7 / 16);
+        data[i + 2] += error.b * (7 / 16);
+    }
+    // Down
+    if pixel.y < img_info.height - 1 {
+        i: int = ((pixel.y + 1) * img_info.width + pixel.x) * img_info.channelCount;
+        data[i] += error.r * (5 / 16);
+        data[i + 1] += error.g * (5 / 16);
+        data[i + 2] += error.b * (5 / 16);
+    }
+
+    // Bottom Right
+    if pixel.x < img_info.width - 1 && pixel.y < img_info.height - 1 {
+        i: int = ((pixel.y + 1) * img_info.width + (pixel.x + 1)) * img_info.channelCount;
+        data[i] += error.r * (1 / 16);
+        data[i + 1] += error.g * (1 / 16);
+        data[i + 2] += error.b * (1 / 16);
+    }
+
+}
+
+data_to_pixel :: (data: *u8, x: s32, y: s32, img_info: Img_Info) -> Pixel {
+    if x < img_info.width && y < img_info.height && x >= 0 && y >= 0 {
+        i: int = (y * img_info.width + x) * img_info.channelCount;
         r := data[i];
         g := data[i + 1];
         b := data[i + 2];
-        return .{ x, y, r, g, b };
+        return .{ x, y, .{ r, g, b } };
     } else {
-        return .{ x, y, 0, 0, 0 };
+        return .{ x, y, .{ 0, 0, 0 } };
     }
 }
 
@@ -55,9 +101,9 @@ quantize :: (pixel: Pixel, level: u8) -> Pixel {
         return pixel;
     }
     quant_interval := 255 / (level - 1);
-    r := round(cast(float64) pixel.r / quant_interval) * quant_interval;
-    g := round(cast(float64) pixel.g / quant_interval) * quant_interval;
-    b := round(cast(float64) pixel.b / quant_interval) * quant_interval;
-    changedPixel = .{ pixel.x, pixel.y, cast(u8) r, cast(u8) g, cast(u8) b };
+    r := round(cast(float64) pixel.color.r / quant_interval) * quant_interval;
+    g := round(cast(float64) pixel.color.g / quant_interval) * quant_interval;
+    b := round(cast(float64) pixel.color.b / quant_interval) * quant_interval;
+    changedPixel = .{ pixel.x, pixel.y, .{ cast(u8) r, cast(u8) g, cast(u8) b } };
     return changedPixel;
 }
