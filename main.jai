@@ -49,7 +49,7 @@ main :: () {
         for x: 0..width - 1 {
             // print("% % \n", x, y);
             pixel := data_to_pixel(prec_data.data, x, y, img_info);
-            newpixel := quantize(pixel, 8);
+            newpixel := quantize(pixel, 4);
             update_pixel(prec_data.data, newpixel, img_info);
             error: Precise_Color = .{ // Idk it is for formatter so it doesn;t clamp them into  a big line
                 pixel.color.r - newpixel.color.r,
@@ -74,6 +74,7 @@ make_data_precise :: (data: *u8, prec_data: *float64, img_info: Img_Info) {
 
 prec_to_data :: (data: *u8, prec_data: *float64, img_info: Img_Info) {
     for 0..img_info.width * img_info.height * 3 - 1 {
+        prec_data[it] = round(prec_data[it]);
         prec_data[it] = clamp(prec_data[it], 0, 255);
         data[it] = cast(u8) prec_data[it];
     }
@@ -129,8 +130,8 @@ data_to_pixel :: (data: *float64, x: s32, y: s32, img_info: Img_Info) -> Pixel {
         b := data[i + 2];
 
         r = clamp(r, 0, 255);
-        g = clamp(r, 0, 255);
-        b = clamp(r, 0, 255);
+        g = clamp(g, 0, 255);
+        b = clamp(b, 0, 255);
         return .{ x, y, .{ r, g, b } };
     } else {
         return .{ x, y, .{ 0, 0, 0 } };
