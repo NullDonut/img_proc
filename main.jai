@@ -40,25 +40,26 @@ main :: () {
     img_info: Img_Info = .{ width, height, channelNo };
 
 
-    prec_data := New(float64);
-    defer free(prec_data);
-    make_data_precise(data, prec_data, img_info);
+    prec_data := NewArray(width * height * 3, float64);
+    defer free(prec_data.data);
+    make_data_precise(data, prec_data.data, img_info);
 
     print("Width: %\nHeight: %\nChannel: %\n", width, height, channelNo);
     for y: 0..height - 1 {
         for x: 0..width - 1 {
+            // print("% % \n", x, y);
             pixel := data_to_pixel(data, x, y, img_info);
             newpixel := quantize(pixel, 12);
-            update_pixel(data, newpixel, img_info);
+            update_pixel(prec_data.data, newpixel, img_info);
             error: Precise_Color = .{ // Idk it is for formatter so it doesn;t clamp them into  a big line
                 pixel.color.r - newpixel.color.r,
                 pixel.color.g - newpixel.color.g,
                 pixel.color.b - newpixel.color.b };
-            spread_errors(prec_data, newpixel, error, img_info);
-            prec_to_data(data, prec_data, img_info);
+            spread_errors(prec_data.data, newpixel, error, img_info);
         }
     }
 
+    prec_to_data(data, prec_data.data, img_info);
     success := stbi_write_png("/storage/emulated/0/Music/output.png", width, height, channelNo, data, width * channelNo);
     if success == 0 {
         print("Error occured in writing the file. % \n", success);
@@ -77,7 +78,7 @@ prec_to_data :: (data: *u8, prec_data: *float64, img_info: Img_Info) {
     }
 }
 
-update_pixel :: (data: *u8, pixel: Pixel, img_info: Img_Info) {
+update_pixel :: (data: *float64, pixel: Pixel, img_info: Img_Info) {
     i: int = (pixel.y * img_info.width + pixel.x) * img_info.channelCount;
     data[i] = pixel.color.r;
     data[i + 1] = pixel.color.g;
@@ -88,24 +89,33 @@ spread_errors :: (data: *float64, pixel: Pixel, error: Precise_Color, img_info: 
     // Right
     if pixel.x < img_info.width - 1 {
         i: int = (pixel.y * img_info.width + pixel.x + 1) * img_info.channelCount;
-        data[i] += error.r * (7 / 16);
-        data[i + 1] += error.g * (7 / 16);
-        data[i + 2] += error.b * (7 / 16);
+        data[i] += error.r * (7.0 / 16.0);
+        data[i + 1] += error.g * (7.0 / 16.0);
+        data[i + 2] += error.b * (7.0 / 16.0);
     }
     // Down
     if pixel.y < img_info.height - 1 {
         i: int = ((pixel.y + 1) * img_info.width + pixel.x) * img_info.channelCount;
-        data[i] += error.r * (5 / 16);
-        data[i + 1] += error.g * (5 / 16);
-        data[i + 2] += error.b * (5 / 16);
+        data[i] += error.r * (5.0 / 16.0);
+        data[i + 1] += error.g * (5.0 / 16.0);
+        data[i + 2] += error.b * (5.0 / 16.0);
     }
 
     // Bottom Right
     if pixel.x < img_info.width - 1 && pixel.y < img_info.height - 1 {
         i: int = ((pixel.y + 1) * img_info.width + (pixel.x + 1)) * img_info.channelCount;
-        data[i] += error.r * (1 / 16);
-        data[i + 1] += error.g * (1 / 16);
-        data[i + 2] += error.b * (1 / 16);
+        data[i] += error.r * (1.0 / 16.0);
+        data[i + 1] += error.g * (1.0 / 16.0);
+        data[i + 2] += error.b * (1.0 / 16.0);
+    }
+
+    // Bottom Left
+    if pixel.x > 0 && pixel.y < img_info.height - 1 {
+        i: int = ((pixel.y + 1) * img_info.width + (pixel.x - 1)) * img_info.channelCount;
+        data[i] += error.r * (3.0 / 16.0);
+        data[i + 1] += error.g * (3.0 / 16.0);
+        data[i + 2] += error.b * (3.0 / 16.0);
+
     }
 
 }
