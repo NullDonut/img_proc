@@ -49,7 +49,7 @@ main :: () {
         for x: 0..width - 1 {
             // print("% % \n", x, y);
             pixel := data_to_pixel(prec_data.data, x, y, img_info);
-            newpixel := quantize(pixel, 4);
+            newpixel := quantize(pixel, 6);
             update_pixel(prec_data.data, newpixel, img_info);
             error: Precise_Color = .{ // Idk it is for formatter so it doesn;t clamp them into  a big line
                 pixel.color.r - newpixel.color.r,
@@ -60,7 +60,7 @@ main :: () {
     }
 
     prec_to_data(data, prec_data.data, img_info);
-    success := stbi_write_png("/storage/emulated/0/Music/output.png", width, height, channelNo, data, width * channelNo);
+    success := stbi_write_png("output.png", width, height, channelNo, data, width * channelNo);
     if success == 0 {
         print("Error occured in writing the file. % \n", success);
     }
