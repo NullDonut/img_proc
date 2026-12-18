@@ -39,7 +39,7 @@ main :: () {
     defer free(prec_data.data);
     make_data_precise(data, prec_data.data, img_info);
 
-    print("Width: %\nHeight: %\nChannel: %\n", width, height, channelNo);
+    print("Width: %\nHeight: %\nChannel: %\n", width, height, CHANNELS);
     for y: 0..height - 1 {
         dir := ifx y % 2 == 0 then 1 else -1;
         for i: 0..width - 1 {
@@ -57,7 +57,7 @@ main :: () {
     }
 
     prec_to_data(data, prec_data.data, img_info);
-    success := stbi_write_png("/storage/emulated/0/output.png", width, height, channelNo, data, width * CHANNELS);
+    success := stbi_write_png("/storage/emulated/0/output.png", width, height, CHANNELS, data, width * CHANNELS);
     if success == 0 {
         print("Error occured in writing the file. % \n", success);
     }
@@ -71,9 +71,8 @@ make_data_precise :: (data: *u8, prec_data: *float64, img_info: Img_Info) {
 
 prec_to_data :: (data: *u8, prec_data: *float64, img_info: Img_Info) {
     for 0..img_info.width * img_info.height * 3 - 1 {
-        prec_data[it] = round(prec_data[it]);
-        prec_data[it] = clamp(prec_data[it], 0, 255);
-        data[it] = cast(u8) prec_data[it];
+        v := clamp(prec_data[it], 0, 1);
+        data[it] = cast(u8) round(linear_to_srgb(xx v) * 255.0);
     }
 }
 
@@ -120,16 +119,14 @@ data_to_pixel :: (data: *float64, x: s32, y: s32, img_info: Img_Info) -> Pixel {
     }
 }
 
-quantize :: (pixel: Pixel, level: u8) -> Pixel {
-    changedPixel: Pixel;
-    if (level - 1 == 0) {
-        return pixel;
-    }
-    quant_interval := 255.0 / cast(float64) (level - 1);
+quant_channel :: (v: float64, levels: u8) -> float64 {
+    n := cast(float32) (levels - 1);
+    s := linear_to_srgb(xx v);
+    return srgb_to_linear(round(s * n) / n);
+}
 
-    r := round(cast(float64) pixel.color.r / quant_interval) * quant_interval;
-    g := round(cast(float64) pixel.color.g / quant_interval) * quant_interval;
-    b := round(cast(float64) pixel.color.b / quant_interval) * quant_interval;
-    changedPixel = .{ pixel.x, pixel.y, .{ r, g, b } };
-    return changedPixel;
+quantize :: (pixel: Pixel, level: u8) -> Pixel {
+    if level < 2 return pixel;
+    c := pixel.color;
+    return .{ pixel.x, pixel.y, .{ quant_channel(c.r, level), quant_channel(c.g, level), quant_channel(c.b, level) } };
 }
