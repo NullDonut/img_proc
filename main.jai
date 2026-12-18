@@ -2,6 +2,7 @@
 #import "stb_image";
 #import "Extensions/Linear";
 #import "stb_image_write";
+#import "Srgb";
 
 Img_Info :: struct {
     width: s32;
@@ -64,7 +65,7 @@ main :: () {
 
 make_data_precise :: (data: *u8, prec_data: *float64, img_info: Img_Info) {
     for 0..img_info.width * img_info.height * 3 - 1 {
-        prec_data[it] = cast(float64) data[it];
+        prec_data[it] = srgb_to_linear(data[it] / 255.0);
     }
 }
 
@@ -110,9 +111,9 @@ data_to_pixel :: (data: *float64, x: s32, y: s32, img_info: Img_Info) -> Pixel {
         g := data[i + 1];
         b := data[i + 2];
 
-        r = clamp(r, 0, 255);
-        g = clamp(g, 0, 255);
-        b = clamp(b, 0, 255);
+        r = clamp(r, 0, 1);
+        g = clamp(g, 0, 1);
+        b = clamp(b, 0, 1);
         return .{ x, y, .{ r, g, b } };
     } else {
         return .{ x, y, .{ 0, 0, 0 } };
