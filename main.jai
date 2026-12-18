@@ -3,12 +3,6 @@
 #import "Extensions/Linear";
 #import "stb_image_write";
 
-Color :: struct {
-    r: u8;
-    g: u8;
-    b: u8;
-}
-
 Img_Info :: struct {
     width: s32;
     height: s32;
@@ -27,17 +21,17 @@ Precise_Color :: struct {
     b: float64;
 }
 
-
 main :: () {
     FILENAME :: "test.jpg";
+    CHANNELS :: 3;
     width, height, channelNo: s32;
-    data := stbi_load(to_c_string(FILENAME), *width, *height, *channelNo, 3); // Fix Channel to 3 must fix
+    data := stbi_load(to_c_string(FILENAME), *width, *height, *channelNo, CHANNELS); // Fix Channel to 3 must fix
     if data == null {
         print("Failed Opening the file: % \n", FILENAME);
         return;
     }
     defer stbi_image_free(data);
-    img_info: Img_Info = .{ width, height, channelNo };
+    img_info: Img_Info = .{ width, height, CHANNELS };
 
 
     prec_data := NewArray(width * height * 3, float64);
@@ -46,7 +40,9 @@ main :: () {
 
     print("Width: %\nHeight: %\nChannel: %\n", width, height, channelNo);
     for y: 0..height - 1 {
-        for x: 0..width - 1 {
+        dir := ifx y % 2 == 0 then 1 else -1;
+        for i: 0..width - 1 {
+            x := ifx dir == 1 then i else width - 1 - i;
             // print("% % \n", x, y);
             pixel := data_to_pixel(prec_data.data, x, y, img_info);
             newpixel := quantize(pixel, 6);
@@ -55,12 +51,12 @@ main :: () {
                 pixel.color.r - newpixel.color.r,
                 pixel.color.g - newpixel.color.g,
                 pixel.color.b - newpixel.color.b };
-            spread_errors(prec_data.data, newpixel, error, img_info);
+            spread_errors(prec_data.data, x, y, cast(s32) dir, error, img_info);
         }
     }
 
     prec_to_data(data, prec_data.data, img_info);
-    success := stbi_write_png("output.png", width, height, channelNo, data, width * channelNo);
+    success := stbi_write_png("/storage/emulated/0/output.png", width, height, channelNo, data, width * CHANNELS);
     if success == 0 {
         print("Error occured in writing the file. % \n", success);
     }
@@ -87,38 +83,23 @@ update_pixel :: (data: *float64, pixel: Pixel, img_info: Img_Info) {
     data[i + 2] = pixel.color.b;
 }
 
-spread_errors :: (data: *float64, pixel: Pixel, error: Precise_Color, img_info: Img_Info) {
+add_err :: (data: *float64, x: s32, y: s32, err: Precise_Color, w: float64, info: Img_Info) {
+    if x < 0 || x >= info.width || y >= info.height return;
+    i := (y * info.width + x) * 3;
+    data[i] += err.r * w;
+    data[i + 1] += err.g * w;
+    data[i + 2] += err.b * w;
+}
+
+spread_errors :: (data: *float64, x: s32, y: s32, dir: s32, error: Precise_Color, img_info: Img_Info) {
     // Right
-    if pixel.x < img_info.width - 1 {
-        i: int = (pixel.y * img_info.width + pixel.x + 1) * img_info.channelCount;
-        data[i] += error.r * (7.0 / 16.0);
-        data[i + 1] += error.g * (7.0 / 16.0);
-        data[i + 2] += error.b * (7.0 / 16.0);
-    }
+    add_err(data, x + dir, y, error, 7.0 / 16.0, img_info);
     // Down
-    if pixel.y < img_info.height - 1 {
-        i: int = ((pixel.y + 1) * img_info.width + pixel.x) * img_info.channelCount;
-        data[i] += error.r * (5.0 / 16.0);
-        data[i + 1] += error.g * (5.0 / 16.0);
-        data[i + 2] += error.b * (5.0 / 16.0);
-    }
-
+    add_err(data, x - dir, y + 1, error, 3.0 / 16.0, img_info);
     // Bottom Right
-    if pixel.x < img_info.width - 1 && pixel.y < img_info.height - 1 {
-        i: int = ((pixel.y + 1) * img_info.width + (pixel.x + 1)) * img_info.channelCount;
-        data[i] += error.r * (1.0 / 16.0);
-        data[i + 1] += error.g * (1.0 / 16.0);
-        data[i + 2] += error.b * (1.0 / 16.0);
-    }
-
+    add_err(data, x, y + 1, error, 5.0 / 16.0, img_info);
     // Bottom Left
-    if pixel.x > 0 && pixel.y < img_info.height - 1 {
-        i: int = ((pixel.y + 1) * img_info.width + (pixel.x - 1)) * img_info.channelCount;
-        data[i] += error.r * (3.0 / 16.0);
-        data[i + 1] += error.g * (3.0 / 16.0);
-        data[i + 2] += error.b * (3.0 / 16.0);
-
-    }
+    add_err(data, x + dir, y + 1, error, 1.0 / 16.0, img_info);
 
 }
 
